@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CineFree Hub — Daily Free Movie Guide</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Inter Font -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            500: '#6366f1',
+                            600: '#4f46e5',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Custom scrollbar for smooth single-screen experience */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0f172a;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #475569;
+        }
+        /* Subtle card hover lift */
+        .movie-card {
+            transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease;
+        }
+        .movie-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.45), 0 8px 10px -6px rgba(99, 102, 241, 0.15);
+        }
+        /* Pulse animation for loading state */
+        @keyframes shimmer {
+            0% { background-position: -200% 0; }
+            100% { background-position: 200% 0; }
+        }
+        .skeleton {
+            background: linear-gradient(90deg, #1e293b 25%, #334155 50%, #1e293b 75%);
+            background-size: 200% 100%;
+            animation: shimmer 1.5s infinite;
+        }
+        .movie-card > div:first-child { height: auto !important; width: 100%; aspect-ratio: 2 / 3; }
+        .movie-card:focus-visible { outline: 3px solid #818cf8; outline-offset: 2px; }
+        @media (prefers-reduced-motion: reduce) { .movie-card, .movie-card:hover { transition: none; transform: none; } }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col antialiased selection:bg-indigo-500 selection:text-white">
+
+    <!-- Top Navigation / Control Bar -->
+    <header class="sticky top-0 z-30 bg-slate-950/90 backdrop-blur-md border-b border-slate-800/80">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+            <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+                
+                <!-- Brand & Today's Date -->
+                <div class="flex items-center justify-between md:justify-start gap-3">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 via-purple-500 to-pink-500 flex items-center justify-center shadow-lg shadow-indigo-500/25">
+                            <!-- Inline SVG Logo -->
+                            <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/>
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                            </svg>
+                        </div>
+                        <div>
+                            <h1 class="text-xl font-extrabold tracking-tight text-white flex items-center gap-2">
+                                CineFree Hub
+                                <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">100% Free</span>
+                            </h1>
+                            <p id="today-date" class="text-xs text-slate-400 font-medium">Loading today's picks...</p>
+                        </div>
+                    </div>
+
+                    <!-- Mobile Refresh Button -->
+                    <button id="refresh-btn-mobile" onclick="fetchDailyUpdates(currentCategory)" class="md:hidden p-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-600/25 transition active:scale-95" title="Refresh Today's Picks">
+                        <svg id="refresh-icon-mobile" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                        </svg>
+                    </button>
+                </div>
+
+                <!-- Category Switcher (Default: Family & Kids) -->
+                <div class="flex items-center gap-2 overflow-x-auto pb-1 md:pb-0 no-scrollbar" role="tablist" aria-label="Movie Categories">
+                    <button data-category="family" onclick="switchCategory('family')" class="cat-btn flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap transition-all cursor-pointer bg-indigo-600 text-white shadow-lg shadow-indigo-600/25">
+                        <span>👨‍👩‍👧‍👦</span> Family & Kids
+                    </button>
+                    <button data-category="comedy" onclick="switchCategory('comedy')" class="cat-btn flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap transition-all cursor-pointer bg-slate-800/80 text-slate-300 hover:bg-slate-700 hover:text-white border border-slate-700/60">
+                        <span>😂</span> Comedy
+                    </button>
+                    <button data-category="drama" onclick="switchCategory('drama')" class="cat-btn flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap transition-all cursor-pointer bg-slate-800/80 text-slate-300 hover:bg-slate-700 hover:text-white border border-slate-700/60">
+                        <span>🎭</span> Drama
+                    </button>
+                </div>
+
+                <!-- Desktop Live Daily Update Button -->
+                <div class="hidden md:flex items-center gap-3">
+                    <button id="refresh-btn-desktop" onclick="fetchDailyUpdates(currentCategory)" class="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-indigo-600 border border-slate-700 hover:border-indigo-500 text-sm font-semibold text-white transition-all shadow-md active:scale-95">
+                        <svg id="refresh-icon-desktop" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                        </svg>
+                        <span id="refresh-label">Daily Live Update</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Streaming Service Filter Pills -->
+            <div class="mt-3 pt-3 border-t border-slate-800/60 flex items-center gap-2 overflow-x-auto no-scrollbar">
+                <span class="text-xs font-semibold text-slate-500 uppercase tracking-wider mr-1 whitespace-nowrap">Platforms:</span>
+                <button onclick="filterByService('All')" data-service="All" class="service-pill px-3 py-1 rounded-full text-xs font-medium transition bg-slate-100 text-slate-900">All Free</button>
+                <button onclick="filterByService('Pluto TV')" data-service="Pluto TV" class="service-pill px-3 py-1 rounded-full text-xs font-medium transition bg-slate-800 text-slate-300 hover:bg-slate-700">Pluto TV</button>
+                <button onclick="filterByService('Tubi')" data-service="Tubi" class="service-pill px-3 py-1 rounded-full text-xs font-medium transition bg-slate-800 text-slate-300 hover:bg-slate-700">Tubi</button>
+                <button onclick="filterByService('Roku')" data-service="Roku" class="service-pill px-3 py-1 rounded-full text-xs font-medium transition bg-slate-800 text-slate-300 hover:bg-slate-700">Roku</button>
+                <button onclick="filterByService('Fandango')" data-service="Fandango" class="service-pill px-3 py-1 rounded-full text-xs font-medium transition bg-slate-800 text-slate-300 hover:bg-slate-700">Fandango Free</button>
+                <button onclick="filterByService('YouTube')" data-service="YouTube" class="service-pill px-3 py-1 rounded-full text-xs font-medium transition bg-slate-800 text-slate-300 hover:bg-slate-700">YouTube Free</button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Single-Screen Movie Grid -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        
+        <!-- Status / Toast Message Banner -->
+        <div id="status-banner" class="hidden mb-5 px-4 py-3 rounded-xl border text-sm font-medium flex items-center justify-between gap-3">
+            <span id="status-text"></span>
+            <button onclick="hideStatus()" class="text-current opacity-70 hover:opacity-100">✕</button>
+        </div>
+
+        <!-- Section Header -->
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between mb-6 gap-2">
+            <div>
+                <h2 id="section-title" class="text-2xl sm:text-3xl font-bold text-white tracking-tight">Best Animated, Family &amp; Kids Movies</h2>
+                <p id="section-subtitle" class="text-sm text-slate-400 mt-1">Free with ads, animation first. Checked December 21, 2026.</p>
+            </div>
+            <div class="flex items-center gap-2 text-xs text-slate-400">
+                <span class="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                <span id="movie-count">Showing 25 free movies</span>
+            </div>
+        </div>
+
+        <div class="flex flex-col sm:flex-row gap-3 mb-6">
+            <input id="search" type="search" oninput="renderMovies()" placeholder="Search by title" aria-label="Search by title" class="flex-1 rounded-xl bg-slate-900 border border-slate-700 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            <select id="sort" onchange="renderMovies()" aria-label="Sort movies" class="rounded-xl bg-slate-900 border border-slate-700 px-3 py-2.5 text-sm">
+                <option value="">Recommended order</option><option value="score">Highest score</option><option value="new">Newest first</option><option value="short">Shortest first</option>
+            </select>
+            <label class="flex items-center gap-2 rounded-xl bg-slate-900 border border-slate-700 px-3 py-2.5 text-sm"><input id="kids" type="checkbox" onchange="renderMovies()" class="accent-indigo-500"> G and PG only</label>
+        </div>
+
+        <!-- Movie Cards Grid -->
+        <div id="movies-grid" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-5">
+            <!-- Dynamically populated by JavaScript -->
+        </div>
+
+        <!-- Empty State -->
+        <div id="empty-state" class="hidden text-center py-16 bg-slate-900/50 rounded-2xl border border-slate-800 border-dashed">
+            <div class="text-4xl mb-3">🍿</div>
+            <h3 class="text-lg font-semibold text-white">No movies match</h3>
+            <p class="text-sm text-slate-400 mt-1 mb-4">Clear the search or the G and PG filter, or choose "All Free".</p>
+            <button onclick="filterByService('All')" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold transition">Show All Platforms</button>
+        </div>
+    </main>
+
+    <!-- Movie Details Modal (Replaces alert) -->
+    <div id="movie-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/75 backdrop-blur-sm" onclick="closeModalOnBackdrop(event)">
+        <div class="bg-slate-900 border border-slate-700/80 rounded-2xl max-w-lg w-full overflow-hidden shadow-2xl transform transition-all">
+            <div id="modal-header-art" class="relative h-44 w-full flex items-end p-6">
+                <button onclick="closeModal()" class="absolute top-4 right-4 w-8 h-8 rounded-full bg-black/50 hover:bg-black/80 text-white flex items-center justify-center transition">✕</button>
+                <div class="relative z-10">
+                    <span id="modal-platform-badge" class="inline-block text-xs font-bold px-2.5 py-1 rounded-full bg-white text-slate-900 shadow mb-2">Tubi</span>
+                    <h3 id="modal-title" class="text-2xl font-extrabold text-white drop-shadow">Movie Title</h3>
+                </div>
+            </div>
+            <div class="p-6 space-y-4">
+                <div class="flex flex-wrap items-center gap-3 text-sm">
+                    <span id="modal-tomatometer" class="inline-flex items-center gap-1.5 font-bold px-3 py-1 rounded-lg bg-red-500/15 text-red-400 border border-red-500/30">🍅 92%</span>
+                    <span id="modal-runtime" class="inline-flex items-center gap-1.5 font-medium px-3 py-1 rounded-lg bg-slate-800 text-slate-200 border border-slate-700">⏱ 1h 42m</span>
+                    <span id="modal-rating" class="inline-flex items-center font-semibold px-3 py-1 rounded-lg bg-slate-800 text-slate-300 border border-slate-700">PG</span>
+                </div>
+                <p id="modal-synopsis" class="text-slate-300 text-sm leading-relaxed">Synopsis goes here.</p>
+                <div class="pt-2 flex flex-col sm:flex-row gap-3">
+                    <a id="modal-watch-link" href="#" target="_blank" rel="noopener noreferrer" class="flex-1 text-center py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm transition shadow-lg shadow-indigo-600/25">
+                        Watch Free Now ↗
+                    </a>
+                    <button onclick="closeModal()" class="py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-sm transition">
+                        Close
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Footer -->
+    <footer class="border-t border-slate-800/80 py-5 mt-8">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+            <p>CineFree Hub — Free ad-supported streaming discovery. Always verify regional availability.</p>
+            <p>Live data: TMDB and JustWatch, scores from OMDb. Not endorsed or certified by TMDB.</p>
+        </div>
+    </footer>
+
+    <!-- Application Logic -->
+    <script>
+        // ============================================================
+        // 1. State & Curated Movie Database
+        // ============================================================
+        let currentCategory = 'family';
+        let currentServiceFilter = 'All';
+
+        // Curated FREE-only movies: 7-8 per app for Family & Kids (animated focus) + 5 per app for Comedy & Drama
+        const movieDatabase = {
+  family: [
+    {"title": "The Super Mario Bros. Movie", "year": 2023, "rating": "PG", "runtime": "1h 32m", "tomatometer": 59, "service": "Fandango", "watchUrl": "https://athome.fandango.com/content/browse/details/The-Super-Mario-Bros-Movie/2302740", "synopsis": "Mario and Luigi battle Bowser in the Mushroom Kingdom.", "emoji": "🍄", "colors": ["#1d4ed8", "#7c3aed"]},
+    {"title": "Home Alone 3", "year": 1997, "rating": "PG", "runtime": "1h 42m", "tomatometer": "—", "service": "Fandango", "watchUrl": "https://athome.fandango.com/", "synopsis": "A boy outwits spies with homemade traps.", "emoji": "🏠", "colors": ["#1d4ed8", "#7c3aed"]},
+    {"title": "Jumanji", "year": 1995, "rating": "PG", "runtime": "1h 44m", "tomatometer": "—", "service": "Tubi", "watchUrl": "https://tubitv.com/", "synopsis": "A board game unleashes a jungle.", "emoji": "🎲", "colors": ["#1d4ed8", "#7c3aed"]},
+    {"title": "Matilda", "year": 1996, "rating": "PG", "runtime": "1h 38m", "tomatometer": "—", "service": "Tubi", "watchUrl": "https://tubitv.com/", "synopsis": "A gifted girl stands up to a cruel principal.", "emoji": "📚", "colors": ["#1d4ed8", "#7c3aed"]},
+    {"title": "Charlotte's Web", "year": 1973, "rating": "G", "runtime": "1h 34m", "tomatometer": "—", "service": "YouTube", "watchUrl": "https://www.youtube.com/watch?v=TYwbcz91GKc", "synopsis": "The animated tale of a pig and a spider.", "emoji": "🐷", "colors": ["#1d4ed8", "#7c3aed"]},
+    {"title": "Chitty Chitty Bang Bang", "year": 1968, "rating": "G", "runtime": "2h 24m", "tomatometer": "—", "service": "YouTube", "watchUrl": "https://www.youtube.com/watch?v=x8pGgxg_WX0", "synopsis": "A magical car takes a family on an adventure.", "emoji": "🚗", "colors": ["#1d4ed8", "#7c3aed"]},
+    {"title": "Labyrinth", "year": 1986, "rating": "PG", "runtime": "1h 41m", "tomatometer": "—", "service": "YouTube", "watchUrl": "https://www.youtube.com/watch?v=lL_Q0VtrTxU", "synopsis": "A girl crosses a maze to rescue her brother.", "emoji": "🌀", "colors": ["#1d4ed8", "#7c3aed"]},
+    {"title": "Joseph: King of Dreams", "year": 2000, "rating": "NR", "runtime": "1h 15m", "tomatometer": "—", "service": "YouTube", "watchUrl": "https://www.youtube.com/watch?v=ZSoqYMrsgow", "synopsis": "An animated retelling of Joseph. May require 18+ sign-in.", "emoji": "🌈", "colors": ["#1d4ed8", "#7c3aed"]},
+    {"title": "Asterix: The Secret of the Magic Potion", "year": 2018, "rating": "NR", "runtime": "1h 27m", "tomatometer": "—", "service": "YouTube", "watchUrl": "https://www.youtube.com/watch?v=H57O9gyNrM0", "synopsis": "Asterix helps a druid find a successor.", "emoji": "🧪", "colors": ["#1d4ed8", "#7c3aed"]},
+    {"title": "Monster House", "year": 2006, "rating": "PG", "runtime": "1h 31m", "tomatometer": 75, "service": "Roku", "watchUrl": "https://therokuchannel.roku.com/", "synopsis": "Kids take on a house that is alive. (Confirm it is still free in the app.)", "emoji": "🎬", "colors": ["#7e22ce", "#be185d"]},
+    {"title": "Tito and the Birds", "year": 2018, "rating": "NR", "runtime": "1h 13m", "tomatometer": 84, "service": "Pluto TV", "watchUrl": "https://pluto.tv/on-demand/movies/tito-and-the-birds-2019-1-1", "synopsis": "A boy searches for a cure for an epidemic of fear.", "emoji": "🐦", "colors": ["#1d4ed8", "#7c3aed"]},
+    {"title": "Jingle All the Way", "year": 1996, "rating": "PG", "runtime": "1h 29m", "tomatometer": "—", "service": "Pluto TV", "watchUrl": "https://pluto.tv/", "synopsis": "A dad races to find the year's must-have toy.", "emoji": "🎄", "colors": ["#ea580c", "#db2777"]},
+    {"title": "Miracle on 34th Street", "year": 1994, "rating": "PG", "runtime": "1h 54m", "tomatometer": "—", "service": "Pluto TV", "watchUrl": "https://pluto.tv/", "synopsis": "A girl learns to believe in Santa.", "emoji": "🎅", "colors": ["#0f766e", "#2563eb"]},
+    {"title": "An All Dogs Christmas Carol", "year": 1998, "rating": "G", "runtime": "1h 13m", "tomatometer": "—", "service": "Pluto TV", "watchUrl": "https://pluto.tv/", "synopsis": "The All Dogs gang retells the Dickens classic.", "emoji": "🐶", "colors": ["#7e22ce", "#be185d"]},
+    {"title": "Saving Santa", "year": 2013, "rating": "PG", "runtime": "1h 23m", "tomatometer": "—", "service": "Pluto TV", "watchUrl": "https://pluto.tv/", "synopsis": "An elf travels in time to rescue Santa.", "emoji": "🛷", "colors": ["#15803d", "#ca8a04"]},
+    {"title": "The Secret Life of Pets", "year": 2016, "rating": "PG", "runtime": "1h 27m", "tomatometer": 73, "service": "Tubi", "watchUrl": "https://tubitv.com/", "synopsis": "What pets do when their owners are out.", "emoji": "🐕", "colors": ["#1d4ed8", "#7c3aed"]},
+    {"title": "The Secret Life of Pets 2", "year": 2019, "rating": "PG", "runtime": "1h 26m", "tomatometer": 60, "service": "Tubi", "watchUrl": "https://tubitv.com/", "synopsis": "Max faces new worries and a trip to a farm.", "emoji": "🐾", "colors": ["#ea580c", "#db2777"]},
+    {"title": "Captain Underpants: The First Epic Movie", "year": 2017, "rating": "PG", "runtime": "1h 29m", "tomatometer": 87, "service": "Tubi", "watchUrl": "https://tubitv.com/", "synopsis": "Two pranksters hypnotize their principal.", "emoji": "🩲", "colors": ["#0f766e", "#2563eb"]},
+    {"title": "Charlotte's Web", "year": 2006, "rating": "G", "runtime": "1h 37m", "tomatometer": 78, "service": "Tubi", "watchUrl": "https://tubitv.com/", "synopsis": "A spider sets out to save her friend Wilbur.", "emoji": "🕷️", "colors": ["#7e22ce", "#be185d"]},
+    {"title": "Bee Movie", "year": 2007, "rating": "PG", "runtime": "1h 31m", "tomatometer": 49, "service": "Tubi", "watchUrl": "https://tubitv.com/", "synopsis": "A bee takes humanity to court over honey.", "emoji": "🐝", "colors": ["#15803d", "#ca8a04"]},
+    {"title": "Kubo and the Two Strings", "year": 2016, "rating": "PG", "runtime": "1h 41m", "tomatometer": 97, "service": "Tubi", "watchUrl": "https://tubitv.com/movies/100010429", "synopsis": "A young storyteller hunts for magic armor.", "emoji": "🏮", "colors": ["#1d4ed8", "#7c3aed"]},
+    {"title": "ParaNorman", "year": 2012, "rating": "PG", "runtime": "1h 32m", "tomatometer": 89, "service": "Tubi", "watchUrl": "https://tubitv.com/movies/667314", "synopsis": "A boy who talks to ghosts must save his town.", "emoji": "👻", "colors": ["#ea580c", "#db2777"]},
+    {"title": "The Boxtrolls", "year": 2014, "rating": "PG", "runtime": "1h 36m", "tomatometer": 78, "service": "Tubi", "watchUrl": "https://tubitv.com/movies/667316", "synopsis": "An orphan raised by cave dwellers defends them.", "emoji": "📦", "colors": ["#0f766e", "#2563eb"]},
+    {"title": "Missing Link", "year": 2019, "rating": "PG", "runtime": "1h 35m", "tomatometer": 88, "service": "Tubi", "watchUrl": "https://tubitv.com/movies/695331", "synopsis": "A lonely sasquatch seeks his relatives.", "emoji": "🦶", "colors": ["#7e22ce", "#be185d"]},
+    {"title": "Coraline", "year": 2009, "rating": "PG", "runtime": "1h 40m", "tomatometer": 91, "service": "Tubi", "watchUrl": "https://tubitv.com/", "synopsis": "A girl finds a sinister other world. Leaves Tubi Dec 31.", "emoji": "🧵", "colors": ["#15803d", "#ca8a04"]},
+    {"title": "Tito and the Birds", "year": 2018, "rating": "NR", "runtime": "1h 13m", "tomatometer": 84, "service": "Roku", "watchUrl": "https://app.roku.com/details/0f22962e0c11554180f797e6bdd35e4d/tito-and-the-birds", "synopsis": "A boy searches for a cure for an epidemic of fear.", "emoji": "🐦", "colors": ["#1d4ed8", "#7c3aed"]},
+    {"title": "Hunt for the Wilderpeople", "year": 2016, "rating": "PG-13", "runtime": "1h 41m", "tomatometer": 97, "service": "Roku", "watchUrl": "https://app.roku.com/details/530b01e7807d5daebe0abc9a0221e970/hunt-for-the-wilderpeople", "synopsis": "A foster kid and his gruff uncle go on the run.", "emoji": "🌲", "colors": ["#ea580c", "#db2777"]},
+    {"title": "The Call of the Wild", "year": 2020, "rating": "PG", "runtime": "1h 40m", "tomatometer": 63, "service": "Roku", "watchUrl": "https://therokuchannel.roku.com/", "synopsis": "A sled dog finds his true home in the Yukon.", "emoji": "🐺", "colors": ["#0f766e", "#2563eb"]},
+    {"title": "Arthur Christmas", "year": 2011, "rating": "PG", "runtime": "1h 37m", "tomatometer": 92, "service": "Roku", "watchUrl": "https://therokuchannel.roku.com/", "synopsis": "Santa's clumsy son delivers a missed present.", "emoji": "🎁", "colors": ["#7e22ce", "#be185d"]},
+    {"title": "Kung Fu Panda 4", "year": 2024, "rating": "PG", "runtime": "1h 34m", "tomatometer": 71, "service": "Fandango", "watchUrl": "https://athome.fandango.com/", "synopsis": "Po looks for his successor. Free from Dec 21.", "emoji": "🐼", "colors": ["#15803d", "#ca8a04"]},
+    {"title": "Migration", "year": 2023, "rating": "PG", "runtime": "1h 23m", "tomatometer": 72, "service": "Fandango", "watchUrl": "https://athome.fandango.com/", "synopsis": "A duck family takes its first big trip.", "emoji": "🦆", "colors": ["#1d4ed8", "#7c3aed"]},
+    {"title": "Trolls Band Together", "year": 2023, "rating": "PG", "runtime": "1h 32m", "tomatometer": 62, "service": "Fandango", "watchUrl": "https://athome.fandango.com/", "synopsis": "Poppy and Branch reunite a boy band.", "emoji": "🎤", "colors": ["#ea580c", "#db2777"]},
+    {"title": "The Nut Job", "year": 2014, "rating": "PG", "runtime": "1h 25m", "tomatometer": 11, "service": "Fandango", "watchUrl": "https://athome.fandango.com/", "synopsis": "A squirrel plans a nut store heist.", "emoji": "🐿️", "colors": ["#0f766e", "#2563eb"]},
+    {"title": "Ruby Gillman, Teenage Kraken", "year": 2023, "rating": "PG", "runtime": "1h 31m", "tomatometer": 67, "service": "Fandango", "watchUrl": "https://athome.fandango.com/", "synopsis": "A shy teen discovers she is a sea royal.", "emoji": "🐙", "colors": ["#7e22ce", "#be185d"]},
+    {"title": "Hotel Transylvania 2", "year": 2015, "rating": "PG", "runtime": "1h 29m", "tomatometer": 57, "service": "Fandango", "watchUrl": "https://athome.fandango.com/", "synopsis": "Dracula hopes his grandson is a vampire.", "emoji": "🧛", "colors": ["#15803d", "#ca8a04"]},
+    {"title": "The Boss Baby: Family Business", "year": 2021, "rating": "PG", "runtime": "1h 47m", "tomatometer": 46, "service": "Fandango", "watchUrl": "https://athome.fandango.com/", "synopsis": "Grown-up brothers become kids again.", "emoji": "👶", "colors": ["#1d4ed8", "#7c3aed"]},
+    {"title": "All Dogs Go to Heaven", "year": 1989, "rating": "G", "runtime": "1h 24m", "tomatometer": "—", "service": "YouTube", "watchUrl": "https://www.youtube.com/watch?v=Cv62MMIYcLw", "synopsis": "A roguish dog returns to Earth.", "emoji": "🐕", "colors": ["#ea580c", "#db2777"]},
+    {"title": "Rango", "year": 2011, "rating": "PG", "runtime": "1h 47m", "tomatometer": 88, "service": "YouTube", "watchUrl": "https://www.youtube.com/watch?v=OmUHzotFYHQ", "synopsis": "A chameleon becomes a frontier sheriff.", "emoji": "🦎", "colors": ["#0f766e", "#2563eb"]},
+    {"title": "FernGully: The Last Rainforest", "year": 1992, "rating": "G", "runtime": "1h 16m", "tomatometer": "—", "service": "YouTube", "watchUrl": "https://www.youtube.com/watch?v=OHHLTkokDvo", "synopsis": "Fairies fight to protect their forest.", "emoji": "🧚", "colors": ["#7e22ce", "#be185d"]},
+    {"title": "A Monster in Paris", "year": 2011, "rating": "PG", "runtime": "1h 30m", "tomatometer": "—", "service": "YouTube", "watchUrl": "https://www.youtube.com/watch?v=MdMhe5BEw_w", "synopsis": "A giant flea turns out to be a gentle singer.", "emoji": "🎭", "colors": ["#15803d", "#ca8a04"]},
+    {"title": "Casper", "year": 1995, "rating": "PG", "runtime": "1h 40m", "tomatometer": "—", "service": "YouTube", "watchUrl": "https://www.youtube.com/watch?v=Oqafbyf_L3w", "synopsis": "A girl befriends a friendly ghost.", "emoji": "👻", "colors": ["#1d4ed8", "#7c3aed"]}
+  ],
+  comedy: [
+    {"title": "Pitch Perfect", "year": 2012, "rating": "PG-13", "runtime": "1h 52m", "tomatometer": 81, "service": "Roku", "watchUrl": "https://therokuchannel.roku.com/", "synopsis": "A college a cappella group fights to win. (Confirm it is still free in the app.)", "emoji": "🎬", "colors": ["#7e22ce", "#be185d"]},
+    {"title": "A Man Called Otto", "year": 2022, "rating": "PG-13", "runtime": "2h 06m", "tomatometer": 70, "service": "Roku", "watchUrl": "https://therokuchannel.roku.com/", "synopsis": "New neighbors soften a grumpy widower. (Confirm it is still free in the app.)", "emoji": "🎬", "colors": ["#7e22ce", "#be185d"]},
+    {"title": "Joyful Noise", "year": 2012, "rating": "PG-13", "runtime": "1h 58m", "tomatometer": "—", "service": "Roku", "watchUrl": "https://therokuchannel.roku.com/", "synopsis": "A small-town choir chases a national title. (Confirm it is still free in the app.)", "emoji": "🎬", "colors": ["#7e22ce", "#be185d"]},
+    {"title": "Drop Dead Gorgeous", "year": 1999, "rating": "PG-13", "runtime": "1h 37m", "tomatometer": "—", "service": "Roku", "watchUrl": "https://therokuchannel.roku.com/", "synopsis": "A beauty pageant turns cutthroat. (Confirm it is still free in the app.)", "emoji": "🎬", "colors": ["#7e22ce", "#be185d"]},
+    {"title": "How to Lose a Guy in 10 Days", "year": 2003, "rating": "PG-13", "runtime": "1h 56m", "tomatometer": "—", "service": "Roku", "watchUrl": "https://therokuchannel.roku.com/", "synopsis": "Two people with secret bets start dating. (Confirm it is still free in the app.)", "emoji": "🎬", "colors": ["#7e22ce", "#be185d"]},
+    {"title": "Beverly Hills Cop", "year": 1984, "rating": "R", "runtime": "1h 45m", "tomatometer": 83, "service": "Pluto TV", "watchUrl": "https://pluto.tv/", "synopsis": "A Detroit cop cracks a case in California.", "emoji": "🚓", "colors": ["#1d4ed8", "#7c3aed"]},
+    {"title": "The Big Lebowski", "year": 1998, "rating": "R", "runtime": "1h 57m", "tomatometer": 80, "service": "Pluto TV", "watchUrl": "https://pluto.tv/", "synopsis": "A slacker is mistaken for a millionaire.", "emoji": "🎳", "colors": ["#ea580c", "#db2777"]},
+    {"title": "The Wedding Singer", "year": 1998, "rating": "PG-13", "runtime": "1h 36m", "tomatometer": 72, "service": "Pluto TV", "watchUrl": "https://pluto.tv/", "synopsis": "A jilted singer finds love again.", "emoji": "🎤", "colors": ["#0f766e", "#2563eb"]},
+    {"title": "Caddyshack", "year": 1980, "rating": "R", "runtime": "1h 38m", "tomatometer": 73, "service": "Pluto TV", "watchUrl": "https://pluto.tv/", "synopsis": "Chaos at a snobby golf club.", "emoji": "⛳", "colors": ["#7e22ce", "#be185d"]},
+    {"title": "Ace Ventura: Pet Detective", "year": 1994, "rating": "PG-13", "runtime": "1h 26m", "tomatometer": 49, "service": "Pluto TV", "watchUrl": "https://pluto.tv/", "synopsis": "A pet detective hunts a missing dolphin.", "emoji": "🐬", "colors": ["#15803d", "#ca8a04"]},
+    {"title": "17 Again", "year": 2009, "rating": "PG-13", "runtime": "1h 42m", "tomatometer": "—", "service": "Pluto TV", "watchUrl": "https://pluto.tv/", "synopsis": "A man gets to relive high school.", "emoji": "🏀", "colors": ["#1d4ed8", "#7c3aed"]},
+    {"title": "Mrs. Doubtfire", "year": 1993, "rating": "PG-13", "runtime": "2h 05m", "tomatometer": 69, "service": "Tubi", "watchUrl": "https://tubitv.com/", "synopsis": "A dad poses as a nanny to see his kids.", "emoji": "👵", "colors": ["#ea580c", "#db2777"]},
+    {"title": "Ghostbusters", "year": 1984, "rating": "PG", "runtime": "1h 45m", "tomatometer": 95, "service": "Tubi", "watchUrl": "https://tubitv.com/", "synopsis": "Scientists start a ghost-catching business.", "emoji": "👻", "colors": ["#0f766e", "#2563eb"]},
+    {"title": "Legally Blonde", "year": 2001, "rating": "PG-13", "runtime": "1h 36m", "tomatometer": 72, "service": "Tubi", "watchUrl": "https://tubitv.com/", "synopsis": "A sorority star conquers Harvard Law.", "emoji": "👜", "colors": ["#7e22ce", "#be185d"]},
+    {"title": "Clue", "year": 1985, "rating": "PG", "runtime": "1h 34m", "tomatometer": "—", "service": "Tubi", "watchUrl": "https://tubitv.com/", "synopsis": "A dinner party turns into a whodunit.", "emoji": "🕵️", "colors": ["#15803d", "#ca8a04"]},
+    {"title": "Step Brothers", "year": 2008, "rating": "R", "runtime": "1h 38m", "tomatometer": 55, "service": "Tubi", "watchUrl": "https://tubitv.com/", "synopsis": "Two grown men become feuding brothers.", "emoji": "🛏️", "colors": ["#1d4ed8", "#7c3aed"]},
+    {"title": "Trading Places", "year": 1983, "rating": "R", "runtime": "1h 56m", "tomatometer": "—", "service": "Tubi", "watchUrl": "https://tubitv.com/", "synopsis": "A broker and a hustler swap lives.", "emoji": "💼", "colors": ["#ea580c", "#db2777"]},
+    {"title": "The Devil Wears Prada", "year": 2006, "rating": "PG-13", "runtime": "1h 49m", "tomatometer": 75, "service": "Tubi", "watchUrl": "https://tubitv.com/", "synopsis": "An assistant survives a fearsome editor.", "emoji": "👠", "colors": ["#0f766e", "#2563eb"]},
+    {"title": "Hunt for the Wilderpeople", "year": 2016, "rating": "PG-13", "runtime": "1h 41m", "tomatometer": 97, "service": "Roku", "watchUrl": "https://app.roku.com/details/530b01e7807d5daebe0abc9a0221e970/hunt-for-the-wilderpeople", "synopsis": "A foster kid and his gruff uncle go on the run.", "emoji": "🌲", "colors": ["#7e22ce", "#be185d"]},
+    {"title": "The Holdovers", "year": 2023, "rating": "R", "runtime": "2h 13m", "tomatometer": 97, "service": "Fandango", "watchUrl": "https://athome.fandango.com/content/browse/details/The-Holdovers/2700078", "synopsis": "A grumpy teacher stays over the holidays.", "emoji": "🎓", "colors": ["#15803d", "#ca8a04"]},
+    {"title": "Mean Girls", "year": 2004, "rating": "PG-13", "runtime": "1h 37m", "tomatometer": 84, "service": "Fandango", "watchUrl": "https://athome.fandango.com/", "synopsis": "A new student takes on the ruling clique.", "emoji": "💅", "colors": ["#1d4ed8", "#7c3aed"]},
+    {"title": "Support the Girls", "year": 2018, "rating": "R", "runtime": "1h 31m", "tomatometer": 91, "service": "Fandango", "watchUrl": "https://athome.fandango.com/content/browse/details/Support-the-Girls/964950", "synopsis": "A bar manager gets through a very long day.", "emoji": "🍻", "colors": ["#ea580c", "#db2777"]},
+    {"title": "Dinner in America", "year": 2022, "rating": "NR", "runtime": "1h 46m", "tomatometer": 91, "service": "Fandango", "watchUrl": "https://athome.fandango.com/content/browse/details/Dinner-in-America/2030221", "synopsis": "A punk and a shy young woman team up.", "emoji": "🥁", "colors": ["#0f766e", "#2563eb"]},
+    {"title": "Come to Daddy", "year": 2019, "rating": "R", "runtime": "1h 36m", "tomatometer": 87, "service": "Fandango", "watchUrl": "https://athome.fandango.com/content/browse/details/Come-to-Daddy/1340336", "synopsis": "A dark comedy about a very odd reunion.", "emoji": "🏚️", "colors": ["#7e22ce", "#be185d"]},
+    {"title": "Bill & Ted's Excellent Adventure", "year": 1989, "rating": "PG", "runtime": "1h 30m", "tomatometer": "—", "service": "YouTube", "watchUrl": "https://www.youtube.com/watch?v=a72W8hP9QNE", "synopsis": "Two slackers time travel to pass history.", "emoji": "🎸", "colors": ["#15803d", "#ca8a04"]},
+    {"title": "Monty Python and the Holy Grail", "year": 1975, "rating": "PG", "runtime": "1h 31m", "tomatometer": "—", "service": "YouTube", "watchUrl": "https://www.youtube.com/watch?v=F9B7fBPhWzU", "synopsis": "King Arthur's very silly quest.", "emoji": "🏰", "colors": ["#1d4ed8", "#7c3aed"]},
+    {"title": "The Breakfast Club", "year": 1985, "rating": "R", "runtime": "1h 37m", "tomatometer": 89, "service": "YouTube", "watchUrl": "https://www.youtube.com/watch?v=__P7OBLo9NI", "synopsis": "Five students share detention. Requires 18+ sign-in.", "emoji": "📚", "colors": ["#ea580c", "#db2777"]},
+    {"title": "¡Three Amigos!", "year": 1986, "rating": "PG", "runtime": "1h 44m", "tomatometer": "—", "service": "YouTube", "watchUrl": "https://www.youtube.com/watch?v=ifxdnTTKk-A", "synopsis": "Actors are mistaken for real heroes.", "emoji": "🌵", "colors": ["#0f766e", "#2563eb"]},
+    {"title": "Stranger Than Fiction", "year": 2006, "rating": "PG-13", "runtime": "1h 53m", "tomatometer": "—", "service": "YouTube", "watchUrl": "https://www.youtube.com/watch?v=wQVYau2s20M", "synopsis": "A man hears his life being narrated.", "emoji": "✍️", "colors": ["#7e22ce", "#be185d"]}
+  ],
+  drama: [
+    {"title": "Short Term 12", "year": 2013, "rating": "R", "runtime": "1h 36m", "tomatometer": 98, "service": "Roku", "watchUrl": "https://therokuchannel.roku.com/", "synopsis": "A foster care worker confronts her past. (Confirm it is still free in the app.)", "emoji": "🎬", "colors": ["#7e22ce", "#be185d"]},
+    {"title": "Another Round", "year": 2020, "rating": "R", "runtime": "1h 57m", "tomatometer": 93, "service": "Roku", "watchUrl": "https://therokuchannel.roku.com/", "synopsis": "Four teachers test a risky theory. (Confirm it is still free in the app.)", "emoji": "🎬", "colors": ["#7e22ce", "#be185d"]},
+    {"title": "Nightcrawler", "year": 2014, "rating": "R", "runtime": "1h 57m", "tomatometer": 95, "service": "Roku", "watchUrl": "https://therokuchannel.roku.com/", "synopsis": "A drifter films crime scenes for TV news. (Confirm it is still free in the app.)", "emoji": "🎬", "colors": ["#7e22ce", "#be185d"]},
+    {"title": "A Beautiful Day in the Neighborhood", "year": 2019, "rating": "PG", "runtime": "1h 49m", "tomatometer": 95, "service": "Roku", "watchUrl": "https://therokuchannel.roku.com/", "synopsis": "A cynical writer profiles Mister Rogers. (Confirm it is still free in the app.)", "emoji": "🎬", "colors": ["#7e22ce", "#be185d"]},
+    {"title": "The Zone of Interest", "year": 2023, "rating": "PG-13", "runtime": "1h 45m", "tomatometer": 93, "service": "Roku", "watchUrl": "https://therokuchannel.roku.com/", "synopsis": "A family lives beside Auschwitz. (Confirm it is still free in the app.)", "emoji": "🎬", "colors": ["#7e22ce", "#be185d"]},
+    {"title": "Erin Brockovich", "year": 2000, "rating": "R", "runtime": "2h 11m", "tomatometer": 85, "service": "Pluto TV", "watchUrl": "https://pluto.tv/", "synopsis": "A legal clerk takes on a utility giant.", "emoji": "⚖️", "colors": ["#1d4ed8", "#7c3aed"]},
+    {"title": "The Color Purple", "year": 1985, "rating": "PG-13", "runtime": "2h 34m", "tomatometer": "—", "service": "Pluto TV", "watchUrl": "https://pluto.tv/", "synopsis": "A woman's decades-long fight for her own life.", "emoji": "💜", "colors": ["#ea580c", "#db2777"]},
+    {"title": "A River Runs Through It", "year": 1992, "rating": "PG", "runtime": "2h 03m", "tomatometer": "—", "service": "Pluto TV", "watchUrl": "https://pluto.tv/", "synopsis": "Two brothers come of age in Montana.", "emoji": "🎣", "colors": ["#0f766e", "#2563eb"]},
+    {"title": "Rudy", "year": 1993, "rating": "PG", "runtime": "1h 54m", "tomatometer": "—", "service": "Pluto TV", "watchUrl": "https://pluto.tv/", "synopsis": "An underdog dreams of Notre Dame football.", "emoji": "🏈", "colors": ["#7e22ce", "#be185d"]},
+    {"title": "Stepmom", "year": 1998, "rating": "PG-13", "runtime": "2h 04m", "tomatometer": "—", "service": "Pluto TV", "watchUrl": "https://pluto.tv/", "synopsis": "Two women learn to share a family.", "emoji": "👩‍👧", "colors": ["#15803d", "#ca8a04"]},
+    {"title": "Short Term 12", "year": 2013, "rating": "R", "runtime": "1h 36m", "tomatometer": 98, "service": "Pluto TV", "watchUrl": "https://pluto.tv/on-demand/movies/short-term-12-2013-1-1", "synopsis": "A foster care worker confronts her past.", "emoji": "🏠", "colors": ["#1d4ed8", "#7c3aed"]},
+    {"title": "The Shawshank Redemption", "year": 1994, "rating": "R", "runtime": "2h 22m", "tomatometer": 89, "service": "Tubi", "watchUrl": "https://tubitv.com/movies/602430/the-shawshank-redemption", "synopsis": "A banker finds hope in prison.", "emoji": "🔓", "colors": ["#ea580c", "#db2777"]},
+    {"title": "Titanic", "year": 1997, "rating": "PG-13", "runtime": "3h 15m", "tomatometer": 88, "service": "Tubi", "watchUrl": "https://tubitv.com/", "synopsis": "A romance aboard the doomed liner.", "emoji": "🚢", "colors": ["#0f766e", "#2563eb"]},
+    {"title": "Goodfellas", "year": 1990, "rating": "R", "runtime": "2h 26m", "tomatometer": 93, "service": "Tubi", "watchUrl": "https://tubitv.com/", "synopsis": "The rise and fall of a mobster.", "emoji": "🎩", "colors": ["#7e22ce", "#be185d"]},
+    {"title": "Gifted", "year": 2017, "rating": "PG-13", "runtime": "1h 41m", "tomatometer": 73, "service": "Tubi", "watchUrl": "https://tubitv.com/", "synopsis": "A man fights to raise his gifted niece.", "emoji": "➗", "colors": ["#15803d", "#ca8a04"]},
+    {"title": "Akeelah and the Bee", "year": 2006, "rating": "PG", "runtime": "1h 52m", "tomatometer": "—", "service": "Tubi", "watchUrl": "https://tubitv.com/", "synopsis": "A girl heads for the national spelling bee.", "emoji": "🔤", "colors": ["#1d4ed8", "#7c3aed"]},
+    {"title": "Mass", "year": 2021, "rating": "PG-13", "runtime": "1h 51m", "tomatometer": 95, "service": "Tubi", "watchUrl": "https://tubitv.com/movies/100058719", "synopsis": "Two sets of parents meet to talk.", "emoji": "🕊️", "colors": ["#ea580c", "#db2777"]},
+    {"title": "It's a Wonderful Life", "year": 1946, "rating": "PG", "runtime": "2h 10m", "tomatometer": 94, "service": "Roku", "watchUrl": "https://therokuchannel.roku.com/", "synopsis": "An angel shows a man why his life matters.", "emoji": "🔔", "colors": ["#0f766e", "#2563eb"]},
+    {"title": "The Fabelmans", "year": 2022, "rating": "PG-13", "runtime": "2h 31m", "tomatometer": 92, "service": "Fandango", "watchUrl": "https://athome.fandango.com/", "synopsis": "A young man discovers filmmaking.", "emoji": "🎥", "colors": ["#7e22ce", "#be185d"]},
+    {"title": "Arrival", "year": 2016, "rating": "PG-13", "runtime": "1h 56m", "tomatometer": 94, "service": "Fandango", "watchUrl": "https://athome.fandango.com/", "synopsis": "A linguist tries to talk with visitors.", "emoji": "🛸", "colors": ["#15803d", "#ca8a04"]},
+    {"title": "First Cow", "year": 2019, "rating": "PG-13", "runtime": "2h 02m", "tomatometer": 95, "service": "Fandango", "watchUrl": "https://athome.fandango.com/content/browse/details/First-Cow/1380824", "synopsis": "Two friends start a risky baking business.", "emoji": "🐄", "colors": ["#1d4ed8", "#7c3aed"]},
+    {"title": "After Yang", "year": 2022, "rating": "PG", "runtime": "1h 36m", "tomatometer": 89, "service": "Fandango", "watchUrl": "https://athome.fandango.com/content/browse/details/After-Yang/2021745", "synopsis": "A family tries to repair their android.", "emoji": "🤖", "colors": ["#ea580c", "#db2777"]},
+    {"title": "The Shack", "year": 2017, "rating": "PG-13", "runtime": "2h 12m", "tomatometer": "—", "service": "Fandango", "watchUrl": "https://athome.fandango.com/", "synopsis": "A grieving father receives a mysterious invitation.", "emoji": "🛖", "colors": ["#0f766e", "#2563eb"]},
+    {"title": "The Pursuit of Happyness", "year": 2006, "rating": "PG-13", "runtime": "1h 57m", "tomatometer": 67, "service": "YouTube", "watchUrl": "https://www.youtube.com/watch?v=j0vgVn24ohc", "synopsis": "A struggling father chases a career.", "emoji": "💼", "colors": ["#7e22ce", "#be185d"]},
+    {"title": "Past Lives", "year": 2023, "rating": "PG-13", "runtime": "1h 46m", "tomatometer": 95, "service": "YouTube", "watchUrl": "https://www.youtube.com/watch?v=_da_2_kJgjw", "synopsis": "Childhood friends reconnect years later.", "emoji": "🌆", "colors": ["#15803d", "#ca8a04"]},
+    {"title": "The Farewell", "year": 2019, "rating": "PG", "runtime": "1h 40m", "tomatometer": 97, "service": "YouTube", "watchUrl": "https://www.youtube.com/watch?v=iedtR1D1nso", "synopsis": "A family hides a diagnosis from grandma.", "emoji": "🥟", "colors": ["#1d4ed8", "#7c3aed"]},
+    {"title": "Hotel Rwanda", "year": 2004, "rating": "PG-13", "runtime": "2h 01m", "tomatometer": "—", "service": "YouTube", "watchUrl": "https://www.youtube.com/watch?v=LidOrxuV8B8", "synopsis": "A manager shelters refugees during genocide.", "emoji": "🏨", "colors": ["#ea580c", "#db2777"]},
+    {"title": "John Q", "year": 2002, "rating": "PG-13", "runtime": "1h 56m", "tomatometer": "—", "service": "YouTube", "watchUrl": "https://www.youtube.com/watch?v=0dsQ1cF5Lj8", "synopsis": "A desperate father takes over an ER.", "emoji": "🏥", "colors": ["#0f766e", "#2563eb"]}
+  ]
+};
+
+        const categoryLabels = {
+            family: { title: "Best Animated, Family & Kids Movies", subtitle: "Free with ads, animation first. Checked December 21, 2026." },
+            comedy: { title: "Best Free Comedy Movies", subtitle: "Free with ads. Checked December 21, 2026." },
+            drama: { title: "Best Free Drama Movies", subtitle: "Free with ads. Checked December 21, 2026." }
+        };
+
+        // ============================================================
+        // 2. Helper Functions for Real Poster Art & Badges
+        // ============================================================
+        function getTomatometerBadge(score) {
+            const num = Number(score);
+            const isFresh = !isNaN(num) && num >= 60;
+            const icon = isNaN(num) || isFresh ? "🍅" : "🦠";
+            const style = isFresh
+                ? "bg-red-500/15 text-red-400 border-red-500/30"
+                : "bg-emerald-500/15 text-emerald-400 border-emerald-500/30";
+            return `<span class="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-lg border ${style}">${icon} ${isNaN(num) ? 'N/A' : num + '%'}</span>`;
+        }
+
+        function getServiceColorClass(service) {
+            const s = (service || "").toLowerCase();
+            if (s.includes("tubi")) return "bg-orange-500 text-white";
+            if (s.includes("pluto")) return "bg-yellow-400 text-slate-900";
+            if (s.includes("fandango")) return "bg-sky-500 text-white";
+            if (s.includes("roku")) return "bg-purple-600 text-white";
+            if (s.includes("youtube")) return "bg-red-600 text-white";
+            return "bg-indigo-500 text-white";
+        }
+        // Automatically fetch real movie poster artwork via iTunes Search API (no API key required)
+        const posterCache = {};
+        async function loadRealPoster(title, year, imgEl) {
+            const live = Object.values(movieDatabase).flat().find(m => m.title === title && m.year === Number(year) && m.poster);
+            if (live) { imgEl.onload = () => imgEl.classList.remove('opacity-0'); imgEl.src = live.poster; return; }
+            const key = `${title}-${year}`;
+            if (posterCache[key]) {
+                imgEl.src = posterCache[key];
+                imgEl.classList.remove('opacity-0');
+                return;
+            }
+            try {
+                const query = encodeURIComponent(`${title} ${year || ''}`);
+                const res = await fetch(`https://itunes.apple.com/search?term=${query}&entity=movie&limit=1`);
+                if (!res.ok) return;
+                const data = await res.json();
+                const art = data.results?.[0]?.artworkUrl100;
+                if (art) {
+                    const highRes = art.replace('100x100bb', '600x900bb');
+                    posterCache[key] = highRes;
+                    imgEl.src = highRes;
+                    imgEl.onload = () => imgEl.classList.remove('opacity-0');
+                }
+            } catch (_) {
+                // Keep stylized gradient + emoji fallback visible on error
+            }
+        }
+
+        // Builds poster container with real movie poster image + crisp fallback
+        function buildPosterArt(movie, idx) {
+            const c1 = movie.colors?.[0] || "#4f46e5";
+            const c2 = movie.colors?.[1] || "#9333ea";
+            const emoji = movie.emoji || "🎬";
+            const safeTitle = movie.title.replace(/"/g, '&quot;');
+            return `
+                <div class="relative h-64 w-full overflow-hidden rounded-t-2xl flex items-center justify-center" style="background: linear-gradient(135deg, ${c1}, ${c2});">
+                    <!-- Fallback Emoji Art -->
+                    <div class="relative z-0 text-6xl drop-shadow-2xl select-none">
+                        ${emoji}
+                    </div>
+                    <!-- Real Movie Poster Image (fades in automatically when loaded) -->
+                    <img
+                        data-title="${safeTitle}"
+                        data-year="${movie.year || ''}"
+                        alt="${safeTitle} movie poster"
+                        class="real-poster-img absolute inset-0 w-full h-full object-cover opacity-0 transition-opacity duration-500 z-10 group-hover:scale-105 transition-transform"
+                        loading="lazy"
+                    />
+                    <!-- Top-left Streaming Service Badge -->
+                    <span class="absolute top-3 left-3 z-20 text-xs font-extrabold px-2.5 py-1 rounded-full shadow-md ${getServiceColorClass(movie.service)}">
+                        FREE on ${movie.service}
+                    </span>
+                    <!-- Bottom fade for seamless transition into card body -->
+                    <div class="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-slate-900 via-slate-900/40 to-transparent z-20"></div>
+                </div>
+            `;
+        }
+
+        // ============================================================
+        // 3. Rendering Logic
+        // ============================================================
+        function visibleMovies() {
+            const q = document.getElementById('search').value.trim().toLowerCase();
+            const kids = document.getElementById('kids').checked;
+            const sort = document.getElementById('sort').value;
+            const mins = m => { const x = /(\d+)h (\d+)m/.exec(m.runtime); return x ? x[1] * 60 + +x[2] : 999; };
+            const list = (movieDatabase[currentCategory] || []).filter(m =>
+                (currentServiceFilter === 'All' || m.service.includes(currentServiceFilter)) &&
+                m.title.toLowerCase().includes(q) && (!kids || ['G', 'PG'].includes(m.rating)));
+            if (sort === 'score') list.sort((a, b) => (Number(b.tomatometer) || -1) - (Number(a.tomatometer) || -1));
+            if (sort === 'new') list.sort((a, b) => b.year - a.year);
+            if (sort === 'short') list.sort((a, b) => mins(a) - mins(b));
+            return list;
+        }
+
+        function renderMovies() {
+            const grid = document.getElementById('movies-grid');
+            const emptyState = document.getElementById('empty-state');
+            const countEl = document.getElementById('movie-count');
+
+            const filtered = visibleMovies();
+
+            if (filtered.length === 0) {
+                grid.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                countEl.textContent = 'Showing 0 free movies';
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+            countEl.textContent = `Showing ${filtered.length} free ${filtered.length === 1 ? 'movie' : 'movies'}`;
+
+            grid.innerHTML = filtered.map((movie, idx) => `
+                <article class="movie-card group bg-slate-900 border border-slate-800 hover:border-indigo-500/50 rounded-2xl overflow-hidden flex flex-col cursor-pointer" onclick="openModal(${idx})" tabindex="0" role="button" onkeydown="if (event.key === 'Enter') openModal(${idx})">
+                    ${buildPosterArt(movie, idx)}
+                    <div class="p-3 flex-1 flex flex-col gap-2">
+                        <h3 class="text-sm sm:text-base font-bold text-white leading-snug line-clamp-2">${movie.title} <span class="text-xs font-medium text-slate-400">(${movie.year || 'Classic'})</span></h3>
+                        <div class="mt-auto flex flex-wrap items-center gap-1.5">
+                            <span class="text-xs font-bold px-2 py-1 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/30">${movie.rating || 'NR'}</span>
+                            ${getTomatometerBadge(movie.tomatometer)}
+                            <span class="text-xs text-slate-400">${movie.runtime}</span>
+                        </div>
+                    </div>
+                </article>
+            `).join('');
+
+            // Trigger real movie poster loading for each rendered card
+            grid.querySelectorAll('.real-poster-img').forEach(img => {
+                loadRealPoster(img.dataset.title, img.dataset.year, img);
+            });
+        }
+
+        function switchCategory(cat) {
+            currentCategory = cat;
+            // Update active category button styling
+            document.querySelectorAll('.cat-btn').forEach(btn => {
+                if (btn.dataset.category === cat) {
+                    btn.className = "cat-btn flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap transition-all cursor-pointer bg-indigo-600 text-white shadow-lg shadow-indigo-600/25";
+                } else {
+                    btn.className = "cat-btn flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap transition-all cursor-pointer bg-slate-800/80 text-slate-300 hover:bg-slate-700 hover:text-white border border-slate-700/60";
+                }
+            });
+
+            // Update section headings
+            const info = categoryLabels[cat];
+            document.getElementById('section-title').textContent = info.title;
+            document.getElementById('section-subtitle').textContent = info.subtitle;
+
+            renderMovies();
+        }
+
+        function filterByService(service) {
+            currentServiceFilter = service;
+            document.querySelectorAll('.service-pill').forEach(pill => {
+                if (pill.dataset.service === service) {
+                    pill.className = "service-pill px-3 py-1 rounded-full text-xs font-medium transition bg-slate-100 text-slate-900";
+                } else {
+                    pill.className = "service-pill px-3 py-1 rounded-full text-xs font-medium transition bg-slate-800 text-slate-300 hover:bg-slate-700";
+                }
+            });
+            renderMovies();
+        }
+
+        // ============================================================
+        // 4. Modal Controls
+        // ============================================================
+        function openModal(filteredIndex) {
+            const filtered = visibleMovies();
+            const movie = filtered[filteredIndex];
+            if (!movie) return;
+
+            const c1 = movie.colors?.[0] || "#4f46e5";
+            const c2 = movie.colors?.[1] || "#9333ea";
+            document.getElementById('modal-header-art').style.background = `linear-gradient(135deg, ${c1}, ${c2})`;
+            document.getElementById('modal-platform-badge').textContent = `FREE on ${movie.service}`;
+            document.getElementById('modal-title').textContent = `${movie.title} (${movie.year || ''})`;
+            document.getElementById('modal-tomatometer').textContent = `🍅 ${movie.tomatometer}${movie.tomatometer === '—' ? '' : '%'} Tomatometer`;
+            document.getElementById('modal-runtime').textContent = `⏱ ${movie.runtime}`;
+            document.getElementById('modal-rating').textContent = movie.rating || 'NR';
+            document.getElementById('modal-synopsis').textContent = movie.synopsis;
+            document.getElementById('modal-watch-link').href = movie.watchUrl || `https://www.google.com/search?q=watch+${encodeURIComponent(movie.title)}+free+on+${encodeURIComponent(movie.service)}`;
+
+            const modal = document.getElementById('movie-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeModal() {
+            const modal = document.getElementById('movie-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        document.addEventListener?.('keydown', e => { if (e.key === 'Escape') closeModal(); });
+
+        function closeModalOnBackdrop(e) {
+            if (e.target.id === 'movie-modal') closeModal();
+        }
+
+        // ============================================================
+        // 5. Status Banner Helper
+        // ============================================================
+        function showStatus(message, type = 'info') {
+            const banner = document.getElementById('status-banner');
+            const text = document.getElementById('status-text');
+            text.textContent = message;
+            banner.className = 'mb-5 px-4 py-3 rounded-xl border text-sm font-medium flex items-center justify-between gap-3';
+            if (type === 'success') {
+                banner.classList.add('bg-emerald-500/10', 'border-emerald-500/30', 'text-emerald-300');
+            } else if (type === 'error') {
+                banner.classList.add('bg-red-500/10', 'border-red-500/30', 'text-red-300');
+            } else {
+                banner.classList.add('bg-indigo-500/10', 'border-indigo-500/30', 'text-indigo-300');
+            }
+            banner.classList.remove('hidden');
+        }
+
+        function hideStatus() {
+            document.getElementById('status-banner').classList.add('hidden');
+        }
+
+        // ============================================================
+        // 6. Daily live update via TMDB (availability data from JustWatch), optional OMDb for Tomatometer
+        const LIVE_APPS = { 'Pluto TV': /^pluto tv$/i, 'Tubi': /^tubi( tv)?$/i, 'Roku': /^(the )?roku channel$/i, 'Fandango': /fandango.*free/i, 'YouTube': /^youtube free$/i };
+        const todayKey = () => new Date().toLocaleDateString('en-CA');
+        const load = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (_) { return null; } };
+        const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} };
+        const clean = t => String(t || '').replace(/[<>]/g, '').replace(/"/g, '”');
+        let updating = false;
+
+        async function tmdb(path, params, key) {
+            const res = await fetch(`https://api.themoviedb.org/3${path}?${new URLSearchParams({ ...params, api_key: key })}`);
+            if (!res.ok) throw new Error(res.status === 401 ? 'TMDB rejected the key' : `TMDB error ${res.status}`);
+            return res.json();
+        }
+
+        async function movieDetails(id, app, keys, i) {
+            const d = await tmdb(`/movie/${id}`, { append_to_response: 'release_dates' }, keys.tmdb);
+            const us = d.release_dates?.results?.find(r => r.iso_3166_1 === 'US');
+            let score = '—';
+            if (keys.omdb && d.imdb_id) {
+                try {
+                    const o = await (await fetch(`https://www.omdbapi.com/?i=${d.imdb_id}&apikey=${encodeURIComponent(keys.omdb)}`)).json();
+                    const rt = o.Ratings?.find(r => r.Source === 'Rotten Tomatoes');
+                    if (rt) score = parseInt(rt.Value, 10);
+                } catch (_) {}
+            }
+            return {
+                title: clean(d.title), year: Number((d.release_date || '').slice(0, 4)),
+                rating: clean(us?.release_dates.find(x => x.certification)?.certification || 'NR'),
+                runtime: d.runtime ? `${Math.floor(d.runtime / 60)}h ${String(d.runtime % 60).padStart(2, '0')}m` : 'N/A',
+                tomatometer: score, service: app, synopsis: clean(d.overview), emoji: '🎬',
+                poster: d.poster_path ? `https://image.tmdb.org/t/p/w500${d.poster_path}` : '',
+                watchUrl: `https://www.themoviedb.org/movie/${id}/watch?locale=US`,
+                colors: [['#1d4ed8', '#7c3aed'], ['#0f766e', '#2563eb']][i % 2]
+            };
+        }
+
+        async function topMovies(category, providerId, keys) {
+            const base = { watch_region: 'US', with_watch_providers: providerId, with_watch_monetization_types: 'free|ads', sort_by: 'popularity.desc', include_adult: false, 'vote_count.gte': 50 };
+            const family = { certification_country: 'US', 'certification.lte': 'PG' };
+            // Family: animated family films first, then other family films
+            const queries = category === 'family'
+                ? [{ ...family, with_genres: '16,10751' }, { ...family, with_genres: '10751' }]
+                : [{ with_genres: category === 'comedy' ? '35' : '18' }];
+            const ids = new Set();
+            for (const q of queries) {
+                if (ids.size >= 10) break;
+                const page = await tmdb('/discover/movie', { ...base, ...q }, keys.tmdb);
+                page.results.forEach(m => { if (ids.size < 10) ids.add(m.id); });
+            }
+            return [...ids];
+        }
+
+        function getKeys(ask) {
+            let keys = load('cinefree-keys');
+            if (!keys?.tmdb && ask) {
+                const t = prompt('Paste your free TMDB API key (v3) to turn on daily updates:');
+                if (!t) return null;
+                const o = prompt('Optional: paste a free OMDb key for Tomatometer scores (or leave blank):');
+                keys = { tmdb: t.trim(), omdb: (o || '').trim() };
+                save('cinefree-keys', keys);
+            }
+            return keys?.tmdb ? keys : null;
+        }
+
+        function applyLive(cache) {
+            Object.assign(movieDatabase, cache.db);
+            Object.values(categoryLabels).forEach(l => l.subtitle = `Free with ads. Updated ${cache.date}. Source: JustWatch via TMDB.`);
+            document.getElementById('today-date').textContent = `Updated ${cache.date}`;
+            switchCategory(currentCategory);
+        }
+
+        let hasFeed = false;
+        // movies.json is rebuilt once a day by GitHub Actions, so visitors need no key
+        async function loadFeed() {
+            try {
+                const res = await fetch('movies.json', { cache: 'no-store' });
+                if (!res.ok) return false;
+                const feed = await res.json();
+                for (const [cat, live] of Object.entries(feed.db)) {
+                    const apps = new Set(live.map(m => m.service));
+                    feed.db[cat] = [...live, ...movieDatabase[cat].filter(m => !apps.has(m.service))];
+                }
+                applyLive(feed);
+                return (hasFeed = true);
+            } catch (_) { return false; }
+        }
+
+        async function fetchDailyUpdates(_category, ask = true) {
+            if (await loadFeed()) return showStatus('Showing the latest daily list.', 'success');
+            const keys = getKeys(ask);
+            if (!keys || updating) return;
+            updating = true;
+            const icons = ['refresh-icon-desktop', 'refresh-icon-mobile'].map(id => document.getElementById(id));
+            icons.forEach(i => i?.classList.add('animate-spin'));
+            showStatus('Checking what is free today...', 'info');
+            try {
+                const list = (await tmdb('/watch/providers/movie', { watch_region: 'US' }, keys.tmdb)).results;
+                const db = {}, gaps = [];
+                for (const category of Object.keys(movieDatabase)) {
+                    db[category] = [];
+                    for (const [app, pattern] of Object.entries(LIVE_APPS)) {
+                        const provider = list.find(p => pattern.test(p.provider_name));
+                        const ids = provider ? await topMovies(category, provider.provider_id, keys) : [];
+                        const movies = await Promise.all(ids.map((id, i) => movieDetails(id, app, keys, i)));
+                        if (movies.length < 5) gaps.push(`${app} ${category}: ${movies.length}`);
+                        // Keep the saved list if the live source has nothing for this app
+                        db[category].push(...(movies.length ? movies : movieDatabase[category].filter(m => m.service === app)));
+                    }
+                }
+                const cache = { day: todayKey(), date: new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }), db };
+                save('cinefree-cache-2', cache);
+                applyLive(cache);
+                showStatus(gaps.length ? `Updated. Fewer than 5 found live for ${gaps.join(', ')} (empty ones keep the saved list).` : 'Updated with today\'s free movies.', 'success');
+            } catch (err) {
+                showStatus(`Update failed: ${err.message}. Showing the last saved list.`, 'error');
+                if (/rejected/.test(err.message)) save('cinefree-keys', null);
+            } finally {
+                updating = false;
+                icons.forEach(i => i?.classList.remove('animate-spin'));
+            }
+        }
+
+        function checkToday() {
+            if (load('cinefree-cache-2')?.day !== todayKey()) fetchDailyUpdates(currentCategory, false);
+        }
+
+        // ============================================================
+        // 
+// 7. Initialize App on Load
+        // ============================================================
+        window.addEventListener('DOMContentLoaded', () => {
+            const now = new Date();
+            const formattedDate = now.toLocaleDateString('en-US', {
+                weekday: 'long',
+                month: 'long',
+                day: 'numeric',
+                year: 'numeric'
+            });
+            document.getElementById('today-date').textContent = 'Availability checked December 21, 2026';
+            // Default view is Family & Kids
+            const cache = load('cinefree-cache-2');
+            if (cache) applyLive(cache); else renderMovies();
+            loadFeed().then(ok => { if (!ok) checkToday(); });
+            setInterval(() => hasFeed ? loadFeed() : checkToday(), 60 * 60 * 1000);
+        });
+    </script>
+</body>
+</html>
